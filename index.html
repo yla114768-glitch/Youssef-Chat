@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Youssef Chat</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:sans-serif;background:#0b141a;color:#fff}
+header{background:#1f2c34;padding:12px;font-size:20px;font-weight:bold;display:flex;gap:6px;align-items:center}
+header button{background:none;border:0;color:#fff;font-size:21px;cursor:pointer;padding:4px}
+.avatar{width:42px;height:42px;border-radius:50%;background:#00a884;display:flex;align-items:center;justify-content:center;font-weight:bold;flex:none}
+#users{padding:8px}
+.user{display:flex;gap:10px;align-items:center;padding:12px;border-bottom:1px solid #1f2c34;cursor:pointer;font-size:18px}
+.dot{width:11px;height:11px;border-radius:50%;background:#555;margin-right:auto}.on{background:#00e676}
+.sec{color:#00a884;font-weight:bold;padding:14px 12px 4px}
+#chat{height:calc(100dvh - 145px);overflow-y:auto;padding:12px;display:none}
+.msg{max-width:78%;padding:8px 11px;margin:6px 0;border-radius:12px;clear:both;word-wrap:break-word}
+.me{background:#005c4b;float:left}.other{background:#1f2c34;float:right}
+.name{color:#53bdeb;font-size:13px;font-weight:bold}
+.time{color:#8696a0;font-size:11px;text-align:left}
+#bar{display:none;gap:8px;padding:10px;background:#1f2c34}
+input{flex:1;border:0;border-radius:24px;padding:13px;font-size:16px;background:#2a3942;color:#fff;outline:0;min-width:0}
+#bar button{border:0;border-radius:50%;width:50px;height:50px;background:#00a884;color:#fff;font-size:22px;flex:none}
+.screen{position:fixed;inset:0;background:#0b141a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;z-index:5}
+.screen input{flex:none;width:min(90vw,320px);text-align:center}
+.bigbtn{border:0;border-radius:24px;padding:13px 34px;font-size:18px;font-weight:bold;background:#00a884;color:#fff;cursor:pointer}
+#callScreen{display:none;background:#000}
+#remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#local{position:absolute;top:16px;left:16px;width:110px;height:150px;object-fit:cover;border-radius:14px;border:2px solid #fff}
+.callbtns{position:absolute;bottom:34px;display:flex;gap:18px;z-index:2}
+.callbtns button{width:62px;height:62px;border-radius:50%;border:0;font-size:26px;cursor:pointer;color:#fff}
+#callInfo{position:absolute;top:26px;z-index:2;font-size:22px;font-weight:bold;text-shadow:0 1px 6px #000}
+#jitsi{display:none;padding:0;background:#000}
+#jitsi iframe{width:100%;height:100%;border:0}
+#closeJitsi{position:absolute;bottom:18px;z-index:3;background:#e53935}
+</style></head><body>
+
+<div id="login" class="screen">
+<div class="avatar" style="width:80px;height:80px;font-size:42px">💬</div>
+<h1 style="margin:0">Youssef Chat</h1>
+<div style="color:#8696a0">اسم مميز بالإنجليزي محدش تاني يقدر ياخده</div>
+<input id="uname" placeholder="الاسم المميز: youssef123" dir="ltr">
+<input id="pin" placeholder="رقم سري 4 أرقام" inputmode="numeric" maxlength="4" dir="ltr">
+<button class="bigbtn" onclick="enter()">دخول</button>
+</div>
+
+<header>
+<button id="back" style="display:none" onclick="showUsers()">➜</button>
+<div class="avatar">💬</div>
+<div id="title" style="flex:1">Youssef Chat</div>
+<button id="bell" onclick="askNotify()">🔔</button>
+<button id="addBtn" style="display:none" onclick="addMember()">➕</button>
+<button id="voiceBtn" style="display:none" onclick="startCall(false)">📞</button>
+<button id="videoBtn" style="display:none" onclick="startCall(true)">🎥</button>
+<button id="groupCallBtn" style="display:none" onclick="groupCall()">👥</button>
+<button id="logoutBtn" onclick="logout()">🚪</button>
+</header>
+<div id="users"></div>
+<div id="chat"></div>
+<div id="bar">
+<input id="text" placeholder="اكتب رسالة..." onkeydown="if(event.key==='Enter')send()">
+<button onclick="send()">➤</button>
+</div>
+
+<div id="incoming" class="screen" style="display:none">
+<div class="avatar" style="width:90px;height:90px;font-size:40px">📞</div>
+<h2 id="incText"></h2>
+<div style="display:flex;gap:24px">
+<button class="bigbtn" onclick="acceptCall()">رد ✅</button>
+<button class="bigbtn" style="background:#e53935" onclick="rejectCall()">رفض ❌</button>
+</div></div>
+
+<div id="callScreen" class="screen">
+<video id="remote" autoplay playsinline></video>
+<video id="local" autoplay playsinline muted></video>
+<div id="callInfo"></div>
+<div class="callbtns">
+<button style="background:#2a3942" onclick="toggleMute()" id="muteBtn">🎤</button>
+<button style="background:#2a3942" onclick="shareScreen()">🖥️</button>
+<button style="background:#e53935" onclick="endCall()">📞</button>
+</div></div>
+
+<div id="jitsi" class="screen">
+<iframe id="jitsiFrame" allow="camera; microphone; display-capture; fullscreen"></iframe>
+<button id="closeJitsi" class="bigbtn" onclick="closeGroupCall()">اقفل المكالمة ❌</button>
+</div>
+
+<script>
+const B='https://kish-y-default-rtdb.firebaseio.com/youssefchat';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let me=localStorage.getItem('ycUser')||'',target='public',lastCount=-1,firstLoad=true;
+const api=(p,m,body)=>fetch(B+p+'.json',{method:m||'GET',body:body?JSON.stringify(body):undefined}).then(r=>r.json());
+
+function notify(title,body){
+ if('Notification' in window&&Notification.permission==='granted')new Notification(title,{body:body});
+ if(navigator.vibrate)navigator.vibrate(200);
+}
+async function askNotify(){
+ if(!('Notification' in window)){alert('المتصفح ده مش بيدعم إشعارات');return;}
+ const p=await Notification.requestPermission();
+ alert(p==='granted'?'الإشعارات اشتغلت 🔔':'لازم تدوس سماح');
+}
+async function enter(auto){
+ const u=auto?me:$('uname').value.trim().toLowerCase();
+ const p=auto?localStorage.getItem('ycPin'):$('pin').value.trim();
+ if(!/^[a-z0-9_]{3,20}$/.test(u)){alert('الاسم إنجليزي وحروف وأرقام بس');return;}
+ if(!/^\d{4}$/.test(p||'')){alert('الرقم السري 4 أرقام');return;}
+ const exist=await api('/users/'+u);
+ if(exist&&exist.pin!==p){alert('الاسم ده متاخد أو الرقم السري غلط');return;}
+ if(!exist)await api('/users/'+u,'PUT',{pin:p,online:Date.now()});
+ me=u;localStorage.setItem('ycUser',u);localStorage.setItem('ycPin',p);
+ $('login').style.display='none';showUsers();heartbeat();
+ setInterval(heartbeat,5000);setInterval(checkIncoming,2000);
+}
+if(me&&localStorage.getItem('ycPin'))enter(true);else if(me)$('uname').value=me;
+function logout(){if(!confirm('تسجل خروج؟'))return;
+ localStorage.removeItem('ycUser');localStorage.removeItem('ycPin');location.reload();}
+function heartbeat(){if(me)api('/users/'+me,'PATCH',{online:Date.now()});}
+
+async function showUsers(){
+ target='public';lastCount=-1;
+ $('chat').style.display='none';$('bar').style.display='none';$('back').style.display='none';
+ $('voiceBtn').style.display='none';$('videoBtn').style.display='none';
+ $('groupCallBtn').style.display='none';$('addBtn').style.display='none';
+ $('users').style.display='block';$('title').textContent='Youssef Chat: '+me;
+ const users=await api('/users')||{},groups=await api('/groups')||{};
+ let html='<div class="user" onclick="openChat(\'public\')"><div class="avatar">🌍</div>الشات العام</div>';
+ html+='<div class="sec">جروباتي</div>';
+ for(const g in groups){
+  const m=groups[g].members;
+  if(m&&!m[me])continue;
+  const count=m?Object.keys(m).length:1;
+  html+='<div class="user" onclick="openChat(\'group:'+g+'\')"><div class="avatar">👥</div>'+esc(g)
+   +'<span style="color:#8696a0;font-size:14px">'+count+' أعضاء</span></div>';
+ }
+ html+='<div class="user" onclick="makeGroup()"><div class="avatar">➕</div>اعمل جروب جديد</div>';
+ html+='<div class="sec">الناس</div>';
+ for(const u in users){if(u===me)continue;
+  const on=Date.now()-(users[u].online||0)<12000;
+  html+='<div class="user" onclick="openChat(\''+u+'\')"><div class="avatar">'+esc(u[0].toUpperCase())+'</div>'+esc(u)+'<div class="dot '+(on?'on':'')+'"></div></div>';}
+ $('users').innerHTML=html;
+}
+setInterval(()=>{if(me&&$('users').style.display!=='none'&&$('login').style.display==='none')showUsers();},6000);
+
+async function makeGroup(){
+ const g=(prompt('اسم الجروب بالإنجليزي:')||'').trim().toLowerCase();
+ if(!/^[a-z0-9_]{3,20}$/.test(g)){alert('اسم الجروب إنجليزي وحروف وأرقام بس');return;}
+ if(await api('/groups/'+g)){alert('في جروب بالاسم ده خلاص');return;}
+ const members={};members[me]=true;
+ await api('/groups/'+g,'PUT',{by:me,time:Date.now(),members:members});
+ openChat('group:'+g);
+ alert('الجروب اتعمل ✅ دوس ➕ فوق عشان تضيف ناس باسم المستخدم');
+}
+async function addMember(){
+ const g=target.slice(6);
+ const u=(prompt('اكتب اسم المستخدم اللي عايز تضيفه:')||'').trim().toLowerCase();
+ if(!u)return;
+ if(u===me){alert('انت أصلًا في الجروب');return;}
+ const exist=await api('/users/'+u);
+ if(!exist){alert('مفيش مستخدم بالاسم ده، اتأكد من الاسم وخليه يسجل الأول');return;}
+ const data=await api('/groups/'+g)||{};
+ const members=data.members||{};members[me]=true;members[u]=true;
+ await api('/groups/'+g,'PATCH',{members:members});
+ alert('اتضاف '+u+' للجروب ✅ هيظهر عنده في جروباتي');
+}
+function thread(){
+ if(target==='public')return '/messages';
+ if(target.startsWith('group:'))return '/groups/'+target.slice(6)+'/messages';
+ return '/dms/'+[me,target].sort().join('_');
+}
+function openChat(t){
+ target=t;lastCount=-1;firstLoad=true;
+ $('users').style.display='none';$('chat').style.display='block';$('bar').style.display='flex';
+ $('back').style.display='block';
+ const isGroup=t.startsWith('group:');
+ $('title').textContent=t==='public'?'🌍 الشات العام':isGroup?'👥 '+t.slice(6):t;
+ $('voiceBtn').style.display=(t==='public'||isGroup)?'none':'block';
+ $('videoBtn').style.display=(t==='public'||isGroup)?'none':'block';
+ $('groupCallBtn').style.display=isGroup?'block':'none';
+ $('addBtn').style.display=isGroup?'block':'none';
+ load();
+}
+async function send(){
+ const t=$('text').value.trim();if(!t)return;$('text').value='';
+ await api(thread(),'POST',{name:me,text:t,time:Date.now()});load();
+}
+async function load(){
+ if($('chat').style.display==='none')return;
+ const data=await api(thread());
+ const msgs=data?Object.values(data).sort((a,b)=>a.time-b.time):[];
+ if(msgs.length===lastCount)return;
+ const isNew=!firstLoad&&msgs.length>lastCount;
+ lastCount=msgs.length;firstLoad=false;
+ const last=msgs[msgs.length-1];
+ if(isNew&&last&&last.name!==me)notify('رسالة من '+last.name,last.text);
+ $('chat').innerHTML=msgs.map(m=>'<div class="msg '+(m.name===me?'me':'other')+'">'
+  +(m.name===me?'':'<div class="name">'+esc(m.name)+'</div>')+esc(m.text)
+  +'<div class="time">'+new Date(m.time).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'})+'</div></div>').join('');
+ $('chat').scrollTop=$('chat').scrollHeight;
+}
+setInterval(load,1500);
+
+function groupCall(){
+ $('jitsiFrame').src='https://meet.jit.si/YoussefChat-'+target.slice(6)+'#userInfo.displayName="'+me+'"';
+ $('jitsi').style.display='flex';
+}
+function closeGroupCall(){$('jitsiFrame').src='';$('jitsi').style.display='none';}
+
+let pc,stream,callPath,role,inCall=false,incData,answered=false,iceSeen=new Set(),camTrack;
+const rtc={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+function makePC(icePath){
+ pc=new RTCPeerConnection(rtc);
+ stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+ pc.ontrack=e=>{$('remote').srcObject=e.streams[0];$('callInfo').textContent='متصل ✅';};
+ pc.onicecandidate=e=>{if(e.candidate)api(icePath,'POST',e.candidate.toJSON());};
+}
+async function getMedia(video){
+ stream=await navigator.mediaDevices.getUserMedia({audio:true,video:video});
+ camTrack=stream.getVideoTracks()[0];
+ $('local').srcObject=stream;$('local').style.display=video?'block':'none';
+}
+async function shareScreen(){
+ try{
+  const ds=await navigator.mediaDevices.getDisplayMedia({video:true});
+  const track=ds.getVideoTracks()[0];
+  const sender=pc.getSenders().find(s=>s.track&&s.track.kind==='video');
+  if(!sender){alert('مشاركة الشاشة في مكالمة الفيديو بس');return;}
+  await sender.replaceTrack(track);$('local').srcObject=ds;
+  track.onended=async()=>{await sender.replaceTrack(camTrack);$('local').srcObject=stream;};
+ }catch(e){alert('مشاركة الشاشة مش شغالة على الجهاز ده، جرب من كمبيوتر أو المكالمة الجماعية');}
+}
+async function startCall(video){
+ try{
+  role='caller';inCall=true;answered=false;iceSeen=new Set();callPath='/calls/'+target;
+  await getMedia(video);makePC(callPath+'/callerIce');
+  $('callScreen').style.display='flex';$('callInfo').textContent='بيتصل بـ '+target+'...';
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+  await api(callPath,'PUT',{from:me,video:video,offer:offer,status:'ringing',time:Date.now()});
+ }catch(e){alert('اسمح للمايك والكاميرا الأول');endCall();}
+}
+async function checkIncoming(){
+ if(!me||inCall)return;
+ const c=await api('/calls/'+me);
+ if(c&&c.status==='ringing'&&Date.now()-c.time<60000){
+  if($('incoming').style.display==='none')notify('مكالمة من '+c.from,c.video?'مكالمة فيديو':'مكالمة صوت');
+  incData=c;$('incText').textContent=c.from+(c.video?' بيتصل فيديو 🎥':' بيتصل صوت 📞');
+  $('incoming').style.display='flex';
+ }else $('incoming').style.display='none';
+}
+async function acceptCall(){
+ $('incoming').style.display='none';role='callee';inCall=true;iceSeen=new Set();callPath='/calls/'+me;
+ try{
+  await getMedia(incData.video);makePC(callPath+'/calleeIce');
+  $('callScreen').style.display='flex';$('callInfo').textContent='متصل مع '+incData.from+'...';
+  await pc.setRemoteDescription(incData.offer);
+  const ans=await pc.createAnswer();await pc.setLocalDescription(ans);
+  await api(callPath,'PATCH',{answer:ans,status:'accepted'});
+ }catch(e){alert('اسمح للمايك والكاميرا الأول');endCall();}
+}
+async function rejectCall(){$('incoming').style.display='none';await api('/calls/'+me,'DELETE');}
+setInterval(async()=>{
+ if(!inCall||!pc)return;
+ const c=await api(callPath);if(!c){endCall(true);return;}
+ if(role==='caller'&&c.answer&&!answered){answered=true;await pc.setRemoteDescription(c.answer);}
+ const ice=await api(callPath+(role==='caller'?'/calleeIce':'/callerIce'));
+ if(ice)for(const k in ice)if(!iceSeen.has(k)){iceSeen.add(k);
+  try{await pc.addIceCandidate(ice[k]);}catch(e){}}
+},1500);
+function toggleMute(){
+ const t=stream&&stream.getAudioTracks()[0];if(!t)return;
+ t.enabled=!t.enabled;$('muteBtn').textContent=t.enabled?'🎤':'🔇';
+}
+async function endCall(remote){
+ if(callPath&&!remote)await api(callPath,'DELETE');
+ if(pc)pc.close();if(stream)stream.getTracks().forEach(t=>t.stop());
+ pc=null;stream=null;inCall=false;callPath=null;
+ $('callScreen').style.display='none';$('remote').srcObject=null;
+}
+</script></body></html>
