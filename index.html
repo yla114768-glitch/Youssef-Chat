@@ -1,7 +1,17 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Youssef Chat</title><style>
+<title>Youssef Chat</title>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script>
+window.OneSignalDeferred = window.OneSignalDeferred || [];
+OneSignalDeferred.push(async function(OneSignal) {
+  await OneSignal.init({
+    appId: "417b806b-75a1-4b55-8f51-40a0687b387a"
+  });
+});
+</script>
+<style>
 *{box-sizing:border-box}body{margin:0;font-family:sans-serif;background:#0b141a;color:#fff}
 header{background:#1f2c34;padding:12px;font-size:20px;font-weight:bold;display:flex;gap:6px;align-items:center}
 header button{background:none;border:0;color:#fff;font-size:21px;cursor:pointer;padding:4px}
@@ -46,7 +56,6 @@ input{flex:1;border:0;border-radius:24px;padding:13px;font-size:16px;background:
 <div class="avatar">💬</div>
 <div id="title" style="flex:1">Youssef Chat</div>
 <button id="bell" onclick="askNotify()">🔔</button>
-<button id="addBtn" style="display:none" onclick="addMember()">➕</button>
 <button id="voiceBtn" style="display:none" onclick="startCall(false)">📞</button>
 <button id="videoBtn" style="display:none" onclick="startCall(true)">🎥</button>
 <button id="groupCallBtn" style="display:none" onclick="groupCall()">👥</button>
@@ -90,47 +99,50 @@ let me=localStorage.getItem('ycUser')||'',target='public',lastCount=-1,firstLoad
 const api=(p,m,body)=>fetch(B+p+'.json',{method:m||'GET',body:body?JSON.stringify(body):undefined}).then(r=>r.json());
 
 function notify(title,body){
- if('Notification' in window&&Notification.permission==='granted')new Notification(title,{body:body});
+ if('Notification' in window&&Notification.permission==='granted')
+  new Notification(title,{body:body});
  if(navigator.vibrate)navigator.vibrate(200);
 }
 async function askNotify(){
- if(!('Notification' in window)){alert('المتصفح ده مش بيدعم إشعارات');return;}
- const p=await Notification.requestPermission();
- alert(p==='granted'?'الإشعارات اشتغلت 🔔':'لازم تدوس سماح');
+ OneSignalDeferred.push(async function(OneSignal){
+   await OneSignal.Notifications.requestPermission();
+   if(me)await OneSignal.login(me);
+   alert(OneSignal.Notifications.permission?'الإشعارات اشتغلت 🔔':'لازم تدوس سماح عشان الإشعارات تشتغل');
+ });
 }
+
 async function enter(auto){
- const u=auto?me:$('uname').value.trim().toLowerCase();
- const p=auto?localStorage.getItem('ycPin'):$('pin').value.trim();
+ const u=(auto?me:$('uname').value.trim().toLowerCase());
+ const p=(auto?localStorage.getItem('ycPin'):$('pin').value.trim());
  if(!/^[a-z0-9_]{3,20}$/.test(u)){alert('الاسم إنجليزي وحروف وأرقام بس');return;}
  if(!/^\d{4}$/.test(p||'')){alert('الرقم السري 4 أرقام');return;}
  const exist=await api('/users/'+u);
  if(exist&&exist.pin!==p){alert('الاسم ده متاخد أو الرقم السري غلط');return;}
  if(!exist)await api('/users/'+u,'PUT',{pin:p,online:Date.now()});
  me=u;localStorage.setItem('ycUser',u);localStorage.setItem('ycPin',p);
+ OneSignalDeferred.push(async function(OneSignal){await OneSignal.login(me);});
  $('login').style.display='none';showUsers();heartbeat();
  setInterval(heartbeat,5000);setInterval(checkIncoming,2000);
 }
-if(me&&localStorage.getItem('ycPin'))enter(true);else if(me)$('uname').value=me;
-function logout(){if(!confirm('تسجل خروج؟'))return;
- localStorage.removeItem('ycUser');localStorage.removeItem('ycPin');location.reload();}
+if(me&&localStorage.getItem('ycPin'))enter(true);
+else if(me)$('uname').value=me;
+function logout(){
+ if(!confirm('تسجل خروج؟'))return;
+ localStorage.removeItem('ycUser');localStorage.removeItem('ycPin');location.reload();
+}
 function heartbeat(){if(me)api('/users/'+me,'PATCH',{online:Date.now()});}
 
 async function showUsers(){
  target='public';lastCount=-1;
  $('chat').style.display='none';$('bar').style.display='none';$('back').style.display='none';
- $('voiceBtn').style.display='none';$('videoBtn').style.display='none';
- $('groupCallBtn').style.display='none';$('addBtn').style.display='none';
+ $('voiceBtn').style.display='none';$('videoBtn').style.display='none';$('groupCallBtn').style.display='none';
  $('users').style.display='block';$('title').textContent='Youssef Chat: '+me;
- const users=await api('/users')||{},groups=await api('/groups')||{};
+ const users=await api('/users')||{};
+ const groups=await api('/groups')||{};
  let html='<div class="user" onclick="openChat(\'public\')"><div class="avatar">🌍</div>الشات العام</div>';
- html+='<div class="sec">جروباتي</div>';
- for(const g in groups){
-  const m=groups[g].members;
-  if(m&&!m[me])continue;
-  const count=m?Object.keys(m).length:1;
-  html+='<div class="user" onclick="openChat(\'group:'+g+'\')"><div class="avatar">👥</div>'+esc(g)
-   +'<span style="color:#8696a0;font-size:14px">'+count+' أعضاء</span></div>';
- }
+ html+='<div class="sec">الجروبات</div>';
+ for(const g in groups)
+  html+='<div class="user" onclick="openChat(\'group:'+g+'\')"><div class="avatar">👥</div>'+esc(g)+'</div>';
  html+='<div class="user" onclick="makeGroup()"><div class="avatar">➕</div>اعمل جروب جديد</div>';
  html+='<div class="sec">الناس</div>';
  for(const u in users){if(u===me)continue;
@@ -139,27 +151,13 @@ async function showUsers(){
  $('users').innerHTML=html;
 }
 setInterval(()=>{if(me&&$('users').style.display!=='none'&&$('login').style.display==='none')showUsers();},6000);
-
 async function makeGroup(){
  const g=(prompt('اسم الجروب بالإنجليزي:')||'').trim().toLowerCase();
  if(!/^[a-z0-9_]{3,20}$/.test(g)){alert('اسم الجروب إنجليزي وحروف وأرقام بس');return;}
- if(await api('/groups/'+g)){alert('في جروب بالاسم ده خلاص');return;}
- const members={};members[me]=true;
- await api('/groups/'+g,'PUT',{by:me,time:Date.now(),members:members});
+ const exist=await api('/groups/'+g);
+ if(exist){alert('في جروب بالاسم ده خلاص');return;}
+ await api('/groups/'+g,'PUT',{by:me,time:Date.now()});
  openChat('group:'+g);
- alert('الجروب اتعمل ✅ دوس ➕ فوق عشان تضيف ناس باسم المستخدم');
-}
-async function addMember(){
- const g=target.slice(6);
- const u=(prompt('اكتب اسم المستخدم اللي عايز تضيفه:')||'').trim().toLowerCase();
- if(!u)return;
- if(u===me){alert('انت أصلًا في الجروب');return;}
- const exist=await api('/users/'+u);
- if(!exist){alert('مفيش مستخدم بالاسم ده، اتأكد من الاسم وخليه يسجل الأول');return;}
- const data=await api('/groups/'+g)||{};
- const members=data.members||{};members[me]=true;members[u]=true;
- await api('/groups/'+g,'PATCH',{members:members});
- alert('اتضاف '+u+' للجروب ✅ هيظهر عنده في جروباتي');
 }
 function thread(){
  if(target==='public')return '/messages';
@@ -175,7 +173,6 @@ function openChat(t){
  $('voiceBtn').style.display=(t==='public'||isGroup)?'none':'block';
  $('videoBtn').style.display=(t==='public'||isGroup)?'none':'block';
  $('groupCallBtn').style.display=isGroup?'block':'none';
- $('addBtn').style.display=isGroup?'block':'none';
  load();
 }
 async function send(){
@@ -190,7 +187,8 @@ async function load(){
  const isNew=!firstLoad&&msgs.length>lastCount;
  lastCount=msgs.length;firstLoad=false;
  const last=msgs[msgs.length-1];
- if(isNew&&last&&last.name!==me)notify('رسالة من '+last.name,last.text);
+ if(isNew&&last&&last.name!==me&&(document.hidden||true))
+  notify('رسالة من '+last.name,last.text);
  $('chat').innerHTML=msgs.map(m=>'<div class="msg '+(m.name===me?'me':'other')+'">'
   +(m.name===me?'':'<div class="name">'+esc(m.name)+'</div>')+esc(m.text)
   +'<div class="time">'+new Date(m.time).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'})+'</div></div>').join('');
@@ -198,12 +196,15 @@ async function load(){
 }
 setInterval(load,1500);
 
+/* مكالمة جماعية ومشاركة شاشة */
 function groupCall(){
- $('jitsiFrame').src='https://meet.jit.si/YoussefChat-'+target.slice(6)+'#userInfo.displayName="'+me+'"';
+ const room='YoussefChat-'+target.slice(6);
+ $('jitsiFrame').src='https://meet.jit.si/'+room+'#userInfo.displayName="'+me+'"';
  $('jitsi').style.display='flex';
 }
 function closeGroupCall(){$('jitsiFrame').src='';$('jitsi').style.display='none';}
 
+/* مكالمات خاصة */
 let pc,stream,callPath,role,inCall=false,incData,answered=false,iceSeen=new Set(),camTrack;
 const rtc={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
 function makePC(icePath){
@@ -223,9 +224,10 @@ async function shareScreen(){
   const track=ds.getVideoTracks()[0];
   const sender=pc.getSenders().find(s=>s.track&&s.track.kind==='video');
   if(!sender){alert('مشاركة الشاشة في مكالمة الفيديو بس');return;}
-  await sender.replaceTrack(track);$('local').srcObject=ds;
+  await sender.replaceTrack(track);
+  $('local').srcObject=ds;
   track.onended=async()=>{await sender.replaceTrack(camTrack);$('local').srcObject=stream;};
- }catch(e){alert('مشاركة الشاشة مش شغالة على الجهاز ده، جرب من كمبيوتر أو المكالمة الجماعية');}
+ }catch(e){alert('مشاركة الشاشة مش شغالة على الجهاز ده، جرب من كمبيوتر أو من المكالمة الجماعية');}
 }
 async function startCall(video){
  try{
